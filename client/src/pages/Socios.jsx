@@ -1,0 +1,107 @@
+import { useCallback, useEffect, useState } from 'react';
+import { QRCodeSVG } from 'qrcode.react';
+import { api } from '../lib/api';
+import { fecha } from '../lib/format';
+import { Aviso, Badge, Campo, Modal, Tabla, Titulo } from '../components/ui';
+
+const VACIO = { tipo_documento: 'DNI', nro_documento: '', nombres: '', apellidos: '', telefono: '', email: '', fecha_nacimiento: '', crear_cuenta: false };
+
+export default function Socios() {
+  const [lista, setLista] = useState([]);
+  const [q, setQ] = useState('');
+  const [estado, setEstado] = useState('');
+  const [form, setForm] = useState(null);       // alta / edición
+  const [detalle, setDetalle] = useState(null); // ficha con QR
+  const [error, setError] = useState('');
+  const [ok, setOk] = useState('');
+
+  const cargar = useCallback(() => api('/socios', { params: { q, estado } }).then(setLista).catch((e) => setError(e.message)), [q, estado]);
+  useEffect(() => { const t = setTimeout(cargar, 250); return () => clearTimeout(t); }, [cargar]);
+
+  async function guardar(e) {
+    e.preventDefault(); setError('');
+    try {
+      const body = { ...form, crear_cuenta: !!form.crear_cuenta };
+      const r = form.id ? await api(`/socios/${form.id}`, { method: 'PUT', body }) : await api('/socios', { method: 'POST', body });
+      setOk(r.password_temporal ? `Socio creado. Cuenta de acceso: ${form.email} / contraseña temporal = su documento.` : 'Socio guardado.');
+      setForm(null); cargar();
+    } catch (err) { setError(err.message); }
+  }
+
+  async function verFicha(id) { setDetalle(await api(`/socios/${id}`)); }
+
+  async function baja(id) {
+    if (!confirm('¿Dar de baja a este socio? Se conserva su historial.')) return;
+    try { await api(`/socios/${id}`, { method: 'DELETE' }); setDetalle(null); cargar(); } catch (err) { setError(err.message); }
+  }
+
+  const set = (k) => (e) => setForm({ ...form, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
+
+  return (
+    <div>
+      <Titulo acciones={<button className="btn-primary" onClick={() => { setError(''); setForm(VACIO); }}>+ Nuevo socio</button>}>Socios</Titulo>
+      <Aviso>{error}</Aviso><Aviso tipo="ok">{ok}</Aviso>
+      <div className="mb-4 flex flex-wrap gap-3">
+        <input className="input max-w-xs" placeholder="Buscar por nombre, DNI o celular" value={q} onChange={(e) => setQ(e.target.value)} />
+        <select className="input max-w-[200px]" value={estado} onChange={(e) => setEstado(e.target.value)}>
+          <option value="">Todos los estados</option>
+          {['vigente', 'vencida', 'congelada', 'sin_membresia', 'baja'].map((s) => <option key={s} value={s}>{s.replace('_', ' ')}</option>)}
+        </select>
+      </div>
+      <Tabla cols={['Socio', 'Documento', 'Celular', 'Plan', 'Vence', 'Estado', '']}>
+        {lista.map((s) => (
+          <tr key={s.socio_id} className="hover:bg-slate-50">
+            <td className="td font-medium">{s.apellidos}, {s.nombres}</td>
+            <td className="td">{s.tipo_documento} {s.nro_documento}</td>
+            <td className="td">{s.telefono || '-'}</td>
+            <td className="td">{s.plan_nombre || '-'}</td>
+            <td className="td">{fecha(s.fecha_fin)}</td>
+            <td className="td"><Badge valor={s.estado_membresia} /></td>
+            <td className="td text-right"><button className="text-sm text-brand-600 hover:underline" onClick={() => verFicha(s.socio_id)}>Ver ficha</button></td>
+          </tr>
+        ))}
+      </Tabla>
+
+      {form && (
+        <Modal titulo={form.id ? 'Editar socio' : 'Nuevo socio'} onClose={() => setForm(null)}>
+          <form onSubmit={guardar} className="grid grid-cols-2 gap-3">
+            <Campo label="Tipo de documento"><select className="input" value={form.tipo_documento} onChange={set('tipo_documento')}><option>DNI</option><option>CE</option><option>RUC</option></select></Campo>
+            <Campo label="N.º de documento"><input className="input" value={form.nro_documento} onChange={set('nro_documento')} required /></Campo>
+            <Campo label="Nombres"><input className="input" value={form.nombres} onChange={set('nombres')} required /></Campo>
+            <Campo label="Apellidos"><input className="input" value={form.apellidos} onChange={set('apellidos')} required /></Campo>
+            <Campo label="Celular (9 dígitos)"><input className="input" inputMode="numeric" value={form.telefono || ''} onChange={set('telefono')} /></Campo>
+            <Campo label="Correo"><input className="input" type="email" value={form.email || ''} onChange={set('email')} /></Campo>
+            <Campo label="Fecha de nacimiento"><input className="input" type="date" value={form.fecha_nacimiento || ''} onChange={set('fecha_nacimiento')} /></Campo>
+            {!form.id && (
+              <label className="col-span-2 flex items-center gap-2 text-sm"><input type="checkbox" checked={!!form.crear_cuenta} onChange={set('crear_cuenta')} /> Crear cuenta de acceso para el socio (QR y asistente virtual)</label>
+            )}
+            <div className="col-span-2 mt-2 flex justify-end gap-2"><button type="button" className="btn-ghost" onClick={() => setForm(null)}>Cancelar</button><button className="btn-primary">Guardar</button></div>
+          </form>
+          <div className="mt-2"><Aviso>{error}</Aviso></div>
+        </Modal>
+      )}
+
+      {detalle && (
+        <Modal titulo={`${detalle.nombres} ${detalle.apellidos}`} onClose={() => setDetalle(null)}>
+          <div className="flex items-start gap-4">
+            <QRCodeSVG value={detalle.codigo_qr} size={120} />
+            <div className="text-sm">
+              <div>{detalle.tipo_documento} {detalle.nro_documento}</div>
+              <div>Cel. {detalle.telefono || '-'}</div>
+              <div className="mt-1"><Badge valor={detalle.estado_membresia} /> {detalle.fecha_fin && <span className="text-slate-500">vence {fecha(detalle.fecha_fin)}</span>}</div>
+            </div>
+          </div>
+          <h3 className="mb-1 mt-4 text-sm font-semibold">Historial de membresías</h3>
+          <ul className="max-h-48 divide-y overflow-auto text-sm">
+            {detalle.membresias.map((m) => <li key={m.id} className="flex justify-between py-1.5"><span>{m.plan} · {fecha(m.fecha_inicio)} – {fecha(m.fecha_fin)}</span><Badge valor={m.estado} /></li>)}
+            {detalle.membresias.length === 0 && <li className="py-2 text-slate-400">Sin membresías</li>}
+          </ul>
+          <div className="mt-4 flex justify-between">
+            <button className="btn-ghost" onClick={() => { setForm({ id: detalle.id, tipo_documento: detalle.tipo_documento, nro_documento: detalle.nro_documento, nombres: detalle.nombres, apellidos: detalle.apellidos, telefono: detalle.telefono || '', email: detalle.email || '', fecha_nacimiento: detalle.fecha_nacimiento || '' }); setDetalle(null); }}>Editar</button>
+            {detalle.estado === 'activo' && <button className="btn-danger" onClick={() => baja(detalle.id)}>Dar de baja</button>}
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}
