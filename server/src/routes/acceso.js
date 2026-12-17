@@ -83,6 +83,38 @@ router.post(
   })
 );
 
+// Contadores de hoy para el panel de la recepción
+router.get(
+  '/hoy',
+  asyncHandler(async (req, res) => {
+    const hoy = hoyLima();
+    const [tot, horas] = await Promise.all([
+      query(
+        `select count(*) filter (where resultado='permitido')::int as permitidos,
+                count(*) filter (where resultado='denegado')::int as denegados,
+                count(distinct socio_id) filter (where resultado='permitido')::int as unicos,
+                max(fecha_hora) filter (where resultado='permitido') as ultimo,
+                avg(validacion_ms)::int as validacion_prom_ms
+           from asistencias
+          where gimnasio_id = $1 and (fecha_hora at time zone 'America/Lima')::date = $2::date`,
+        [req.user.gid, hoy]
+      ),
+      query(
+        `select extract(hour from fecha_hora at time zone 'America/Lima')::int as hora, count(*)::int as total
+           from asistencias
+          where gimnasio_id = $1 and resultado = 'permitido' and (fecha_hora at time zone 'America/Lima')::date = $2::date
+          group by 1`,
+        [req.user.gid, hoy]
+      ),
+    ]);
+    const m = Object.fromEntries(horas.rows.map((r) => [r.hora, r.total]));
+    res.json({
+      ...tot.rows[0],
+      porHora: Array.from({ length: 18 }, (_, i) => ({ hora: `${String(i + 5).padStart(2, '0')}h`, total: m[i + 5] || 0 })),
+    });
+  })
+);
+
 router.get(
   '/recientes',
   asyncHandler(async (req, res) => {

@@ -10,7 +10,7 @@ function authRequired(req, res, next) {
   if (!token) return next(new HttpError(401, 'No autenticado'));
   try {
     const p = jwt.verify(token, jwtSecret);
-    req.user = { id: p.sub, rol: p.rol, gid: p.gid, socioId: p.socio || null, nombre: p.nombre };
+    req.user = { id: p.sub, rol: p.rol, gid: p.gid, socioId: p.socio || null, nombre: p.nombre, via: p.via || 'password' };
     next();
   } catch {
     next(new HttpError(401, 'Sesión inválida o expirada'));

@@ -7,9 +7,12 @@
     "dev": "node --watch --env-file=.env src/server.js",
     "start": "node src/server.js",
     "seed": "node --env-file=.env scripts/seed.js",
-    "test": "jest --coverage"
+    "test": "jest --coverage",
+    "demo:dni": "node --env-file=.env scripts/demo-dni.js"
   },
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "dependencies": {
     "bcryptjs": "^2.4.3",
     "cors": "^2.8.5",
@@ -25,6 +28,8 @@
   },
   "jest": {
     "testEnvironment": "node",
-    "collectCoverageFrom": ["src/lib/**/*.js"]
+    "collectCoverageFrom": [
+      "src/lib/**/*.js"
+    ]
   }
 }

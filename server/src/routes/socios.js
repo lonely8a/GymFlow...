@@ -5,7 +5,8 @@ const { z } = require('zod');
 const { query, tx } = require('../db');
 const { asyncHandler, HttpError } = require('../middleware/error');
 const { authRequired, requireRole } = require('../middleware/auth');
-const { validarDocumento } = require('../lib/dominio');
+const { validarDocumento, hoyLima } = require('../lib/dominio');
+const { aLima, resumenAsistencias } = require('../lib/portal');
 
 const router = express.Router();
 router.use(authRequired, requireRole('admin', 'recepcionista'));
@@ -72,6 +73,36 @@ router.get(
       [req.params.id]
     );
     res.json({ ...rows[0], membresias: hist.rows });
+  })
+);
+
+// Actividad del socio para la ficha: a qué hora ingresa con su QR, hábitos y pagos recientes
+router.get(
+  '/:id/actividad',
+  asyncHandler(async (req, res) => {
+    const id = z.string().uuid().parse(req.params.id);
+    const existe = await query(`select 1 from socios where id = $1 and gimnasio_id = $2`, [id, req.user.gid]);
+    if (!existe.rowCount) throw new HttpError(404, 'Socio no encontrado');
+    const [asist, pagos] = await Promise.all([
+      query(
+        `select a.id, a.fecha_hora, a.resultado, a.motivo, a.validacion_ms, se.nombre as sede
+           from asistencias a left join sedes se on se.id = a.sede_id
+          where a.socio_id = $1 and a.fecha_hora >= now() - interval '90 days'
+          order by a.fecha_hora desc limit 150`,
+        [id]
+      ),
+      query(
+        `select p.id, p.fecha_pago, p.monto, p.metodo, p.estado, p.codigo_operacion, pl.nombre as plan
+           from pagos p join membresias m on m.id = p.membresia_id join planes pl on pl.id = m.plan_id
+          where m.socio_id = $1 and p.gimnasio_id = $2 order by p.fecha_pago desc limit 10`,
+        [id, req.user.gid]
+      ),
+    ]);
+    res.json({
+      resumen: resumenAsistencias(asist.rows, hoyLima()),
+      ingresos: asist.rows.map((a) => ({ ...a, ...aLima(a.fecha_hora) })),
+      pagos: pagos.rows,
+    });
   })
 );
 

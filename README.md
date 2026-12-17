@@ -67,6 +67,21 @@ Cuentas demo creadas por el seed (**cámbialas** antes de usar con datos reales)
 | Recepcionista | recepcion@gymflow.pe | Recepcion2026! |
 | Socio | socio@gymflow.pe | Socio2026! |
 
+### Dos modos de inicio de sesión
+
+La pantalla de ingreso tiene dos pestañas:
+
+- **Soy cliente**: el socio entra **solo con su DNI** (ya está en la base de datos). Ve su QR de ingreso, su membresía con barra de avance, su calendario de asistencia y el **historial de ingresos con la hora exacta** en que su QR fue validado, además de su hora habitual y su constancia semanal. La sesión es de solo lectura sobre sus propios datos y dura 4 horas.
+- **Administrador**: correo y contraseña (administrador y recepcionista).
+
+Para probar el acceso de clientes necesitas DNI que existan en tu base. Desde `server/` ejecuta:
+
+```bash
+npm run demo:dni      # lista hasta 3 DNI por estado de membresía (vigente, vencida, etc.)
+```
+
+> **Seguridad del acceso por DNI:** el DNI no es un dato secreto, así que este acceso protege menos que una contraseña. Para limitar el riesgo, el endpoint tiene límite de 10 intentos cada 15 minutos por IP, el DNI se muestra enmascarado en pantalla, no se muestran teléfono ni correo y el socio no puede modificar nada. Si el gimnasio piloto lo exige, se puede reforzar pidiendo además la fecha de nacimiento o un PIN de 4 dígitos. Justifica esta decisión en la tesis como un equilibrio entre facilidad de uso y seguridad.
+
 ## 3. Subir a GitHub (trabajo en pareja)
 
 ```bash

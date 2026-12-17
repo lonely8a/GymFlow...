@@ -13,7 +13,8 @@
 | RF-07 | Recordatorios antes/después del vencimiento | `routes/cron.js` (3 días antes, hoy, +1 y +7 días) |
 | RF-08 | Reportes de morosidad, ingresos, asistencia | `routes/reportes.js` |
 | RF-09 | Exportación PDF/XLSX/CSV | `client/src/lib/export.js` (jsPDF, SheetJS) + comprobante de pago PDF |
-| RF-10 | Dashboard de KPIs | `routes/dashboard.js`, `pages/Dashboard.jsx` (Recharts) |
+| RF-10 | Dashboard de KPIs | `routes/dashboard.js`, `pages/Dashboard.jsx` (Recharts, organizado en pestañas Resumen / Finanzas / Asistencia / Socios) |
+| RF-11 | Portal del cliente: acceso con DNI, QR, horas de ingreso, membresía y pagos | `routes/auth.js#login-socio`, `routes/miCuenta.js`, `lib/portal.js` (+ `tests/portal.test.js`), `pages/Login.jsx`, `pages/MiCuenta.jsx`; la ficha del socio y Control de acceso reutilizan `components/Ingresos.jsx` |
 
 ## Requerimientos no funcionales
 

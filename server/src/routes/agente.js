@@ -29,15 +29,20 @@ router.post(
       .object({ conversacion_id: z.string().uuid().optional(), texto: z.string().trim().min(1).max(500) })
       .parse(req.body);
 
-    // Conversación propia (o nueva)
+    // Conversación propia (o nueva). Con acceso por DNI no hay fila en "usuarios": se identifica por socio_id.
+    const porDni = req.user.via === 'dni';
+    const usuarioId = porDni ? null : req.user.id;
     let convId = d.conversacion_id;
     if (convId) {
-      const c = (await query(`select id from conversaciones where id=$1 and gimnasio_id=$2 and usuario_id=$3`, [convId, req.user.gid, req.user.id])).rows[0];
+      const c = (await query(
+        `select id from conversaciones where id=$1 and gimnasio_id=$2 and ${porDni ? 'socio_id' : 'usuario_id'}=$3`,
+        [convId, req.user.gid, porDni ? req.user.socioId : req.user.id]
+      )).rows[0];
       if (!c) throw new HttpError(404, 'Conversación no encontrada');
     } else {
       convId = (await query(
         `insert into conversaciones (gimnasio_id, socio_id, usuario_id) values ($1,$2,$3) returning id`,
-        [req.user.gid, req.user.socioId, req.user.id]
+        [req.user.gid, req.user.socioId, usuarioId]
       )).rows[0].id;
     }
     await query(`insert into mensajes (conversacion_id, rol, contenido) values ($1,'usuario',$2)`, [convId, d.texto]);
@@ -65,9 +70,10 @@ router.post(
 router.get(
   '/conversaciones/:id/mensajes',
   asyncHandler(async (req, res) => {
-    const own = req.user.rol === 'socio' ? ' and c.usuario_id = $3' : '';
+    const porDni = req.user.via === 'dni';
+    const own = req.user.rol === 'socio' ? ` and c.${porDni ? 'socio_id' : 'usuario_id'} = $3` : '';
     const params = [req.params.id, req.user.gid];
-    if (own) params.push(req.user.id);
+    if (own) params.push(porDni ? req.user.socioId : req.user.id);
     const { rows } = await query(
       `select m.rol, m.contenido, m.created_at from mensajes m join conversaciones c on c.id=m.conversacion_id
         where m.conversacion_id=$1 and c.gimnasio_id=$2${own} order by m.created_at`,

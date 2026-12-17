@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { api } from '../lib/api';
-import { fecha } from '../lib/format';
-import { Aviso, Badge, Campo, Modal, Tabla, Titulo } from '../components/ui';
+import { fecha, fechaHora, hoyISO, soles } from '../lib/format';
+import { Aviso, Badge, Campo, Modal, Tabla, Tabs, Titulo, Vacio } from '../components/ui';
+import { ListaIngresos, ResumenIngresos } from '../components/Ingresos';
 
 const VACIO = { tipo_documento: 'DNI', nro_documento: '', nombres: '', apellidos: '', telefono: '', email: '', fecha_nacimiento: '', crear_cuenta: false };
 
@@ -12,6 +13,8 @@ export default function Socios() {
   const [estado, setEstado] = useState('');
   const [form, setForm] = useState(null);       // alta / edición
   const [detalle, setDetalle] = useState(null); // ficha con QR
+  const [act, setAct] = useState(null);         // actividad: ingresos con QR y pagos
+  const [tabFicha, setTabFicha] = useState('datos');
   const [error, setError] = useState('');
   const [ok, setOk] = useState('');
 
@@ -28,7 +31,11 @@ export default function Socios() {
     } catch (err) { setError(err.message); }
   }
 
-  async function verFicha(id) { setDetalle(await api(`/socios/${id}`)); }
+  async function verFicha(id) {
+    setTabFicha('datos'); setAct(null);
+    setDetalle(await api(`/socios/${id}`));
+    api(`/socios/${id}/actividad`).then(setAct).catch(() => setAct({ error: true }));
+  }
 
   async function baja(id) {
     if (!confirm('¿Dar de baja a este socio? Se conserva su historial.')) return;
@@ -82,24 +89,76 @@ export default function Socios() {
       )}
 
       {detalle && (
-        <Modal titulo={`${detalle.nombres} ${detalle.apellidos}`} onClose={() => setDetalle(null)}>
-          <div className="flex items-start gap-4">
-            <QRCodeSVG value={detalle.codigo_qr} size={120} />
-            <div className="text-sm">
-              <div>{detalle.tipo_documento} {detalle.nro_documento}</div>
-              <div>Cel. {detalle.telefono || '-'}</div>
-              <div className="mt-1"><Badge valor={detalle.estado_membresia} /> {detalle.fecha_fin && <span className="text-slate-500">vence {fecha(detalle.fecha_fin)}</span>}</div>
+        <Modal titulo={`${detalle.nombres} ${detalle.apellidos}`} onClose={() => setDetalle(null)} ancho="max-w-2xl">
+          <Tabs
+            className="mb-4"
+            value={tabFicha}
+            onChange={setTabFicha}
+            items={[
+              { id: 'datos', label: 'Datos' },
+              { id: 'membresias', label: 'Membresías', count: detalle.membresias.length },
+              { id: 'ingresos', label: 'Ingresos con QR' },
+              { id: 'pagos', label: 'Pagos' },
+            ]}
+          />
+
+          {tabFicha === 'datos' && (
+            <div>
+              <div className="flex items-start gap-4">
+                <QRCodeSVG value={detalle.codigo_qr} size={120} />
+                <div className="text-sm">
+                  <div>{detalle.tipo_documento} {detalle.nro_documento}</div>
+                  <div>Cel. {detalle.telefono || '-'}</div>
+                  {detalle.email && <div>{detalle.email}</div>}
+                  <div className="mt-1"><Badge valor={detalle.estado_membresia} /> {detalle.fecha_fin && <span className="text-slate-500">vence {fecha(detalle.fecha_fin)}</span>}</div>
+                </div>
+              </div>
+              {act && !act.error && act.resumen.ultimaVisita && (
+                <p className="mt-4 rounded-lg bg-slate-50 p-3 text-xs text-slate-600">
+                  Última visita: {fecha(act.resumen.ultimaVisita.fecha)} · {act.resumen.ultimaVisita.hora}
+                  {act.resumen.horaHabitual && <> · Hora habitual: {act.resumen.horaHabitual.desde}–{act.resumen.horaHabitual.hasta}</>}
+                </p>
+              )}
+              <div className="mt-4 flex justify-between">
+                <button className="btn-ghost" onClick={() => { setForm({ id: detalle.id, tipo_documento: detalle.tipo_documento, nro_documento: detalle.nro_documento, nombres: detalle.nombres, apellidos: detalle.apellidos, telefono: detalle.telefono || '', email: detalle.email || '', fecha_nacimiento: detalle.fecha_nacimiento || '' }); setDetalle(null); }}>Editar</button>
+                {detalle.estado === 'activo' && <button className="btn-danger" onClick={() => baja(detalle.id)}>Dar de baja</button>}
+              </div>
             </div>
-          </div>
-          <h3 className="mb-1 mt-4 text-sm font-semibold">Historial de membresías</h3>
-          <ul className="max-h-48 divide-y overflow-auto text-sm">
-            {detalle.membresias.map((m) => <li key={m.id} className="flex justify-between py-1.5"><span>{m.plan} · {fecha(m.fecha_inicio)} – {fecha(m.fecha_fin)}</span><Badge valor={m.estado} /></li>)}
-            {detalle.membresias.length === 0 && <li className="py-2 text-slate-400">Sin membresías</li>}
-          </ul>
-          <div className="mt-4 flex justify-between">
-            <button className="btn-ghost" onClick={() => { setForm({ id: detalle.id, tipo_documento: detalle.tipo_documento, nro_documento: detalle.nro_documento, nombres: detalle.nombres, apellidos: detalle.apellidos, telefono: detalle.telefono || '', email: detalle.email || '', fecha_nacimiento: detalle.fecha_nacimiento || '' }); setDetalle(null); }}>Editar</button>
-            {detalle.estado === 'activo' && <button className="btn-danger" onClick={() => baja(detalle.id)}>Dar de baja</button>}
-          </div>
+          )}
+
+          {tabFicha === 'membresias' && (
+            <ul className="max-h-72 divide-y overflow-auto text-sm">
+              {detalle.membresias.map((m) => <li key={m.id} className="flex justify-between py-2"><span>{m.plan} · {fecha(m.fecha_inicio)} – {fecha(m.fecha_fin)}</span><Badge valor={m.estado} /></li>)}
+              {detalle.membresias.length === 0 && <li className="py-2 text-slate-400">Sin membresías</li>}
+            </ul>
+          )}
+
+          {tabFicha === 'ingresos' && (
+            !act ? <p className="text-sm text-slate-400">Cargando…</p>
+            : act.error ? <Aviso>No se pudo cargar la actividad del socio.</Aviso>
+            : (
+              <div className="max-h-[60vh] space-y-5 overflow-y-auto pr-1">
+                <ResumenIngresos resumen={act.resumen} />
+                <ListaIngresos ingresos={act.ingresos} hoy={hoyISO()} diasIniciales={5} />
+              </div>
+            )
+          )}
+
+          {tabFicha === 'pagos' && (
+            !act ? <p className="text-sm text-slate-400">Cargando…</p>
+            : act.error ? <Aviso>No se pudo cargar los pagos.</Aviso>
+            : act.pagos.length === 0 ? <Vacio>Sin pagos registrados.</Vacio>
+            : (
+              <ul className="max-h-72 divide-y overflow-auto text-sm">
+                {act.pagos.map((p) => (
+                  <li key={p.id} className="flex flex-wrap items-center justify-between gap-1 py-2">
+                    <span>{fechaHora(p.fecha_pago)} · <span className="capitalize">{p.metodo}</span>{p.codigo_operacion && <span className="text-slate-400"> · op. {p.codigo_operacion}</span>} <span className="text-slate-400">· {p.plan}</span></span>
+                    <span className="flex items-center gap-2">{soles(p.monto)} <Badge valor={p.estado} /></span>
+                  </li>
+                ))}
+              </ul>
+            )
+          )}
         </Modal>
       )}
     </div>

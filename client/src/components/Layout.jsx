@@ -7,6 +7,7 @@ const STAFF = [
   ['/agente', 'Asistente virtual'], ['/planes', 'Planes'],
 ];
 const SOCIO = [['/', 'Mi membresía y QR'], ['/agente', 'Asistente virtual']];
+const ROL = { admin: 'Administrador', recepcionista: 'Recepción', socio: 'Cliente' };
 
 export default function Layout({ user, onLogout, children }) {
   const [open, setOpen] = useState(false);
@@ -29,7 +30,7 @@ export default function Layout({ user, onLogout, children }) {
         </nav>
         <div className="mt-6 border-t border-slate-700 pt-4 text-xs text-slate-400">
           <div className="font-medium text-slate-200">{user.nombre}</div>
-          <div className="capitalize">{user.rol}</div>
+          <div>{ROL[user.rol] || user.rol}</div>
           <button onClick={onLogout} className="mt-2 text-brand-500 hover:underline">Cerrar sesión</button>
         </div>
       </aside>
