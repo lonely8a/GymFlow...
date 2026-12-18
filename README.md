@@ -82,6 +82,15 @@ npm run demo:dni      # lista hasta 3 DNI por estado de membresía (vigente, ven
 
 > **Seguridad del acceso por DNI:** el DNI no es un dato secreto, así que este acceso protege menos que una contraseña. Para limitar el riesgo, el endpoint tiene límite de 10 intentos cada 15 minutos por IP, el DNI se muestra enmascarado en pantalla, no se muestran teléfono ni correo y el socio no puede modificar nada. Si el gimnasio piloto lo exige, se puede reforzar pidiendo además la fecha de nacimiento o un PIN de 4 dígitos. Justifica esta decisión en la tesis como un equilibrio entre facilidad de uso y seguridad.
 
+### Inscripción de nuevos socios por WhatsApp
+
+En la pantalla de ingreso, el botón **Quiero inscribirme** abre un formulario corto (nombre, DNI y celular opcionales) y redirige al WhatsApp del administrador (994 796 610) con el mensaje ya escrito. El administrador lo inscribe en **Socios**, registra su membresía y pago, y le envía por WhatsApp su QR y sus datos. Desde ese momento el cliente entra con su DNI.
+Para cambiar el número sin tocar el código, define `VITE_WHATSAPP_REGISTRO` (9 dígitos) en las variables de entorno del proyecto **frontend** en Vercel y vuelve a desplegar.
+
+### Gráficos circulares
+
+Reportes (morosidad, ingresos y asistencia) y Socios muestran gráficos de dona con porcentajes. En Socios, tocar una porción filtra la lista por ese estado de membresía.
+
 ## 3. Subir a GitHub (trabajo en pareja)
 
 ```bash

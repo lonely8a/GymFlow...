@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { api, session } from '../lib/api';
-import { Aviso } from '../components/ui';
+import { waLink } from '../lib/format';
+import { WHATSAPP_REGISTRO, WHATSAPP_VISIBLE } from '../lib/contacto';
+import { Aviso, Timeline, TimelineItem } from '../components/ui';
 
 const MODOS = [
   { id: 'cliente', titulo: 'Soy cliente', sub: 'Ingreso con mi DNI' },
@@ -14,6 +16,7 @@ export default function Login({ onLogin }) {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [cargando, setCargando] = useState(false);
+  const [reg, setReg] = useState({ nombre: '', dni: '', celular: '' }); // solicitud de inscripción
 
   const cambiarModo = (m) => { setModo(m); setError(''); };
 
@@ -84,7 +87,7 @@ export default function Login({ onLogin }) {
               <button className="btn-primary w-full" disabled={cargando || dni.length !== 8}>{cargando ? 'Buscando…' : 'Ver mi cuenta'}</button>
               <p className="mt-4 text-center text-xs text-slate-400">¿No te encuentra el sistema? Consulta en recepción.</p>
             </form>
-          ) : (
+          ) : modo === 'admin' ? (
             <form onSubmit={(e) => { e.preventDefault(); entrar('/auth/login', { email, password }); }}>
               <label className="label" htmlFor="email">Correo</label>
               <input id="email" className="input mb-3" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
@@ -93,8 +96,83 @@ export default function Login({ onLogin }) {
               <button className="btn-primary w-full" disabled={cargando}>{cargando ? 'Ingresando…' : 'Ingresar'}</button>
               <p className="mt-4 text-center text-xs text-slate-400">Acceso para administradores y recepcionistas.</p>
             </form>
+          ) : null}
+
+          {modo === 'registro' && <Registro reg={reg} setReg={setReg} volver={() => cambiarModo('cliente')} />}
+
+          {modo !== 'registro' && (
+            <div className="mt-6 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-center">
+              <p className="text-sm font-semibold text-slate-800">¿Aún no eres socio?</p>
+              <p className="mb-3 text-xs text-slate-500">Inscríbete por WhatsApp: un administrador te atiende y te registra.</p>
+              <button type="button" className="btn-ghost w-full" onClick={() => cambiarModo('registro')}>Quiero inscribirme</button>
+            </div>
           )}
         </div>
+      </div>
+    </div>
+  );
+}
+
+/** Solicitud de inscripción: arma el mensaje y abre el WhatsApp del administrador. */
+function Registro({ reg, setReg, volver }) {
+  const [intento, setIntento] = useState(false);
+  const nombre = reg.nombre.trim();
+  const errores = {
+    nombre: nombre.length < 5 ? 'Escribe tus nombres y apellidos' : '',
+    dni: reg.dni && reg.dni.length !== 8 ? 'El DNI debe tener 8 dígitos' : '',
+    celular: reg.celular && !/^9\d{8}$/.test(reg.celular) ? 'Celular de 9 dígitos que empiece con 9' : '',
+  };
+  const valido = !errores.nombre && !errores.dni && !errores.celular;
+  const texto = [
+    'Hola, quiero inscribirme en GymFlow.',
+    `Nombre: ${nombre}`,
+    reg.dni && `DNI: ${reg.dni}`,
+    reg.celular && `Celular: ${reg.celular}`,
+    'Quisiera información de los planes y cómo realizar el pago.',
+  ].filter(Boolean).join('\n');
+  const set = (k, limpiar) => (e) => setReg({ ...reg, [k]: limpiar ? limpiar(e.target.value) : e.target.value });
+  const soloDigitos = (n) => (v) => v.replace(/\D/g, '').slice(0, n);
+  const Err = ({ k }) => (intento && errores[k] ? <p className="mt-1 text-xs text-red-600">{errores[k]}</p> : null);
+
+  return (
+    <div>
+      <button type="button" onClick={volver} className="mb-3 text-xs font-medium text-brand-600 hover:underline">← Volver al inicio de sesión</button>
+      <h2 className="text-lg font-bold">Inscríbete por WhatsApp</h2>
+      <p className="mb-4 text-xs text-slate-500">Déjanos tus datos y te escribimos al <b>{WHATSAPP_VISIBLE}</b>.</p>
+
+      <label className="label" htmlFor="reg-nombre">Nombres y apellidos</label>
+      <input id="reg-nombre" className="input" value={reg.nombre} onChange={set('nombre')} autoComplete="name" />
+      <Err k="nombre" />
+      <div className="mt-3 grid grid-cols-2 gap-3">
+        <div>
+          <label className="label" htmlFor="reg-dni">DNI <span className="text-slate-400">(opcional)</span></label>
+          <input id="reg-dni" className="input" inputMode="numeric" value={reg.dni} onChange={set('dni', soloDigitos(8))} />
+          <Err k="dni" />
+        </div>
+        <div>
+          <label className="label" htmlFor="reg-cel">Celular <span className="text-slate-400">(opcional)</span></label>
+          <input id="reg-cel" className="input" inputMode="numeric" value={reg.celular} onChange={set('celular', soloDigitos(9))} />
+          <Err k="celular" />
+        </div>
+      </div>
+
+      <a
+        href={valido ? waLink(WHATSAPP_REGISTRO, texto) : undefined}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={(e) => { if (!valido) { e.preventDefault(); setIntento(true); } }}
+        className="btn mt-5 w-full bg-emerald-600 text-white hover:bg-emerald-700"
+      >
+        Continuar por WhatsApp
+      </a>
+
+      <div className="mt-5 rounded-xl bg-slate-50 p-4">
+        <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-500">Qué pasa después</p>
+        <Timeline>
+          <TimelineItem tonoColor="info" titulo="Un administrador recibe tu mensaje" detalle="Te responde por WhatsApp y confirma tus datos." />
+          <TimelineItem tonoColor="info" titulo="Te inscribe y registra tu membresía" detalle="Eliges tu plan y pagas por Yape, Plin, transferencia o efectivo." />
+          <TimelineItem tonoColor="ok" titulo="Recibes tu QR y tus datos por WhatsApp" detalle="Desde ese momento entras con tu DNI en “Soy cliente”." />
+        </Timeline>
       </div>
     </div>
   );

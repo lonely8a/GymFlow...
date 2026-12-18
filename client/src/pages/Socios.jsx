@@ -4,11 +4,18 @@ import { api } from '../lib/api';
 import { fecha, fechaHora, hoyISO, soles } from '../lib/format';
 import { Aviso, Badge, Campo, Modal, Tabla, Tabs, Titulo, Vacio } from '../components/ui';
 import { ListaIngresos, ResumenIngresos } from '../components/Ingresos';
+import Dona from '../components/Dona';
+
+const ESTADOS = [
+  ['vigente', 'Vigentes', '#10b981'], ['vencida', 'Vencidas', '#ef4444'], ['congelada', 'Congeladas', '#0ea5e9'],
+  ['sin_membresia', 'Sin membresía', '#94a3b8'], ['baja', 'De baja', '#64748b'],
+];
 
 const VACIO = { tipo_documento: 'DNI', nro_documento: '', nombres: '', apellidos: '', telefono: '', email: '', fecha_nacimiento: '', crear_cuenta: false };
 
 export default function Socios() {
   const [lista, setLista] = useState([]);
+  const [todos, setTodos] = useState([]);       // sin filtros: alimenta los gráficos circulares
   const [q, setQ] = useState('');
   const [estado, setEstado] = useState('');
   const [form, setForm] = useState(null);       // alta / edición
@@ -20,6 +27,14 @@ export default function Socios() {
 
   const cargar = useCallback(() => api('/socios', { params: { q, estado } }).then(setLista).catch((e) => setError(e.message)), [q, estado]);
   useEffect(() => { const t = setTimeout(cargar, 250); return () => clearTimeout(t); }, [cargar]);
+  const cargarTodos = useCallback(() => api('/socios').then(setTodos).catch(() => {}), []);
+  useEffect(() => { cargarTodos(); }, [cargarTodos]);
+
+  const porEstado = ESTADOS.map(([id, nombre, color]) => ({ id, nombre, color, valor: todos.filter((s) => s.estado_membresia === id).length }));
+  const porPlan = Object.entries(
+    todos.filter((s) => s.estado_membresia === 'vigente').reduce((o, s) => { const k = s.plan_nombre || 'Sin plan'; o[k] = (o[k] || 0) + 1; return o; }, {})
+  ).map(([nombre, valor]) => ({ nombre, valor }));
+  const filtrarEstado = (id) => setEstado(estado === id ? '' : id);
 
   async function guardar(e) {
     e.preventDefault(); setError('');
@@ -27,7 +42,7 @@ export default function Socios() {
       const body = { ...form, crear_cuenta: !!form.crear_cuenta };
       const r = form.id ? await api(`/socios/${form.id}`, { method: 'PUT', body }) : await api('/socios', { method: 'POST', body });
       setOk(r.password_temporal ? `Socio creado. Cuenta de acceso: ${form.email} / contraseña temporal = su documento.` : 'Socio guardado.');
-      setForm(null); cargar();
+      setForm(null); cargar(); cargarTodos();
     } catch (err) { setError(err.message); }
   }
 
@@ -39,7 +54,7 @@ export default function Socios() {
 
   async function baja(id) {
     if (!confirm('¿Dar de baja a este socio? Se conserva su historial.')) return;
-    try { await api(`/socios/${id}`, { method: 'DELETE' }); setDetalle(null); cargar(); } catch (err) { setError(err.message); }
+    try { await api(`/socios/${id}`, { method: 'DELETE' }); setDetalle(null); cargar(); cargarTodos(); } catch (err) { setError(err.message); }
   }
 
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
@@ -48,6 +63,10 @@ export default function Socios() {
     <div>
       <Titulo acciones={<button className="btn-primary" onClick={() => { setError(''); setForm(VACIO); }}>+ Nuevo socio</button>}>Socios</Titulo>
       <Aviso>{error}</Aviso><Aviso tipo="ok">{ok}</Aviso>
+      <div className="mb-5 grid gap-4 md:grid-cols-2">
+        <Dona titulo="Estado de las membresías" nota="Toca una porción para filtrar la lista" datos={porEstado} centro={{ titulo: 'socios', valor: todos.length }} onSelect={filtrarEstado} activo={estado} />
+        <Dona titulo="Socios vigentes por plan" nota="Cómo se reparten los socios con membresía vigente" datos={porPlan} centro={{ titulo: 'vigentes' }} />
+      </div>
       <div className="mb-4 flex flex-wrap gap-3">
         <input className="input max-w-xs" placeholder="Buscar por nombre, DNI o celular" value={q} onChange={(e) => setQ(e.target.value)} />
         <select className="input max-w-[200px]" value={estado} onChange={(e) => setEstado(e.target.value)}>
